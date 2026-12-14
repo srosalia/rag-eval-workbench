@@ -1,0 +1,25 @@
+# Philippine Public Bidding Rules — RA 9184 & GPPB Revised IRR
+
+Source: Republic Act No. 9184 (Government Procurement Reform Act) and 2016 Revised Implementing Rules and Regulations (IRR) issued by the Government Procurement Policy Board (GPPB).
+Document ID: gppb_public_bidding
+
+## GPPB-IRR Sec. 21 · Invitation to Bid Posting Period
+The Bids and Awards Committee (BAC) must advertise and post the Invitation to Bid (IB) continuously for at least seven (7) calendar days in three required locations: the Philippine Government Electronic Procurement System (PhilGEPS) website, the Procuring Entity's official website if available, and a conspicuous physical bulletin board reserved for procurement notices at the premises of the Procuring Entity. Starting on the first day of posting, bidding documents must remain available to prospective bidders until the deadline for submission and receipt of bids.
+
+## GPPB-IRR Sec. 22 · Pre-Bid Conference Timeline and Threshold
+For procurement projects with an Approved Budget for the Contract (ABC) of One Million Pesos (PHP 1,000,000) or more, the BAC must hold at least one Pre-Bid Conference at least twelve (12) calendar days before the deadline for the submission and receipt of bids. For projects with an ABC below PHP 1,000,000, a Pre-Bid Conference is optional at the discretion of the BAC. Requests for clarification from bidders must be submitted in writing at least ten (10) calendar days before the bid submission deadline, and the BAC must issue Supplemental/Bid Bulletins at least seven (7) calendar days prior to the bid deadline.
+
+## GPPB-IRR Sec. 27 · Bid Security Forms and Required Percentages
+Every bid must be accompanied by a Bid Security in Philippine Pesos payable to the Procuring Entity to guarantee that the winning bidder will enter into the contract and furnish the required performance security. Bidders may choose among three standard forms: (1) a notarized Bid Securing Declaration (BSD), which requires no cash outlay; (2) Cash, Cashier's Check, Manager's Check, Bank Draft/Guarantee, or Irrevocable Letter of Credit in an amount equal to at least two percent (2%) of the Approved Budget for the Contract (ABC); or (3) a Surety Bond callable upon demand issued by a licensed surety or insurance company in an amount equal to at least five percent (5%) of the ABC. Failure to submit an acceptable Bid Security results in automatic disqualification during preliminary bid examination.
+
+## GPPB-IRR Sec. 28 · Bid Validity Period
+Bids and accompanying bid securities must remain valid for a reasonable period determined by the Head of the Procuring Entity (HoPE), which shall not exceed one hundred twenty (120) calendar days from the date of the opening of bids. If exceptional circumstances delay contract award beyond the original validity window, the Procuring Entity may request bidders in writing to extend the validity of their bids and bid securities prior to expiration. Bidders may refuse the extension request without forfeiting their bid security.
+
+## GPPB-IRR Sec. 34 · Post-Qualification Verification Window
+After bid evaluation identifies the Lowest Calculated Bid (LCB) for goods and infrastructure or the Highest Rated Bid (HRB) for consulting services, the BAC must complete post-qualification verification within twelve (12) calendar days from determination of the LCB or HRB. During post-qualification, the Technical Working Group (TWG) validates all legal, technical, and financial statements submitted by the bidder against original government records and client references. In exceptional cases approved by the HoPE, the post-qualification period may be extended up to an aggregate maximum of forty-five (45) calendar days.
+
+## GPPB-IRR Sec. 37 · Notice of Award and Contract Signing Deadline
+Upon receiving the BAC recommendation, the Head of the Procuring Entity approves or disapproves the award within fifteen (15) calendar days for national agencies. Once the Notice of Award (NOA) is issued, the winning bidder must post the required Performance Security and sign the formal contract with the Procuring Entity within ten (10) calendar days from receipt of the Notice of Award. Within seven (7) calendar days from contract approval, the Procuring Entity must issue the Notice to Proceed (NTP) together with a copy of the approved contract.
+
+## GPPB-IRR Sec. 39 · Performance Security Rates by Procurement Type
+Before signing the contract, the winning bidder must post a Performance Security denominated in Philippine Pesos based on the total contract price. For Cash, Cashier's Check, Manager's Check, Bank Draft/Guarantee, or Irrevocable Letter of Credit, the minimum amount is five percent (5%) of the total contract price for Goods and Consulting Services, and ten percent (10%) of the total contract price for Infrastructure Projects. If the winning bidder submits a Surety Bond callable upon demand, the minimum amount is thirty percent (30%) of the total contract price across all procurement categories.
