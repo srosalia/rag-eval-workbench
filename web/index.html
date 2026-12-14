@@ -141,11 +141,29 @@
             <div class="card-header">
               <h2>Upload Policy Document</h2>
             </div>
-            <p class="muted-copy">Add a <code>.md</code>, <code>.txt</code>, or <code>.pdf</code> file. The server splits text deterministically and skips duplicates by SHA-256 hash.</p>
+            <p class="muted-copy">Upload a <code>.md</code>, <code>.txt</code>, or <code>.pdf</code> file, or paste policy text below. Duplicates are skipped by SHA-256 hash.</p>
 
-            <form id="upload-form" class="upload-form">
-              <label for="file-input" class="field-label">Document File</label>
-              <input id="file-input" type="file" accept=".md,.markdown,.txt,.pdf" required />
+            <form id="upload-form" class="upload-form" novalidate>
+              <div>
+                <label for="file-input" class="field-label">Document File</label>
+                <input id="file-input" type="file" accept=".md,.markdown,.txt,.pdf" />
+              </div>
+
+              <div class="form-divider" aria-hidden="true"><span>or paste policy text</span></div>
+
+              <div>
+                <label for="paste-title-input" class="field-label">Document Title (for pasted text)</label>
+                <input id="paste-title-input" type="text" placeholder="e.g., Remote Work Security Policy" />
+              </div>
+
+              <div>
+                <label for="paste-text-input" class="field-label">Paste Policy Text</label>
+                <textarea
+                  id="paste-text-input"
+                  rows="4"
+                  placeholder="## POL-2026 Sec. 1.1 · Endpoint Encryption&#10;All company laptops must enable full-disk encryption..."
+                ></textarea>
+              </div>
 
               <div class="upload-grid">
                 <div>
@@ -163,7 +181,7 @@
               </button>
             </form>
 
-            <div id="upload-feedback" class="feedback-box hidden" aria-live="polite"></div>
+            <div id="upload-feedback" class="feedback-box hidden" role="status" aria-live="polite"></div>
           </div>
 
           <div class="card">
@@ -171,6 +189,7 @@
               <h2>Indexed Corpus</h2>
               <span id="corpus-count-badge" class="pill pill-neutral">0 docs</span>
             </div>
+            <div id="corpus-feedback" class="feedback-box hidden" role="status" aria-live="polite"></div>
             <ul id="document-list" class="doc-list"></ul>
           </div>
         </aside>
@@ -182,34 +201,34 @@
       <div class="card">
         <div class="card-header benchmark-header">
           <div>
-            <h2>20-Question Retrieval Benchmark</h2>
-            <p class="muted-copy">Measures 15 answerable compliance questions and 5 unanswerable trap questions across all four retrieval modes.</p>
+            <h2>22-Question Retrieval Benchmark</h2>
+            <p class="muted-copy">Measures 15 answerable compliance questions and 7 unanswerable trap questions across all four retrieval modes.</p>
           </div>
           <button id="run-eval-btn" type="button" class="btn btn-primary">
-            Run 20-Question Benchmark
+            Run 22-Question Benchmark
           </button>
         </div>
 
         <div id="eval-meta" class="eval-meta"></div>
 
         <div class="table-wrap">
-          <table class="data-table" id="benchmark-table">
+          <table class="data-table benchmark-table" id="benchmark-table">
             <thead>
               <tr>
                 <th>Method</th>
                 <th class="num">Recall@3</th>
                 <th class="num">MRR@3</th>
-                <th class="num">Citation Grounding</th>
-                <th class="num">Unanswerable Refusal</th>
-                <th class="num">p50 Latency</th>
-                <th class="num">p95 Latency</th>
-                <th class="num">Est. / 100q (Claude Sonnet 4.5)</th>
-                <th class="num">Est. / 100q (GPT-4o-mini)</th>
+                <th class="num">Grounding</th>
+                <th class="num">Refusal</th>
+                <th class="num">p50</th>
+                <th class="num">p95</th>
+                <th class="num">Claude / 100q</th>
+                <th class="num">GPT-4o-mini / 100q</th>
               </tr>
             </thead>
             <tbody id="benchmark-tbody">
               <tr>
-                <td colspan="9" class="empty-cell">Click "Run 20-Question Benchmark" to measure all four retrieval methods.</td>
+                <td colspan="9" class="empty-cell">Click "Run 22-Question Benchmark" to measure all four retrieval methods.</td>
               </tr>
             </tbody>
           </table>

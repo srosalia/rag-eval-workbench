@@ -66,3 +66,24 @@ def test_unanswerable_trap_scores_below_refusal_threshold(seeded_pipeline: RAGPi
     assert result.grounded is False
     assert result.citations == []
     assert result.refusal_reason is not None
+
+
+def test_domain_adjacent_hipaa_and_ccpa_traps_refuse_cleanly(seeded_pipeline: RAGPipeline) -> None:
+    traps = [
+        (
+            "What are the HIPAA Business Associate Agreement notification deadlines for US healthcare providers?",
+            "HIPAA",
+        ),
+        (
+            "Under California CCPA, how many days does a business have to fulfill a consumer personal data deletion request?",
+            "CCPA",
+        ),
+    ]
+    for question, expected_entity in traps:
+        for method in ("bm25", "vector", "hybrid", "hybrid_rerank"):
+            result = seeded_pipeline.query(question, retrieval_method=method, top_k=3)
+            assert result.refused is True, f"{method} failed to refuse: {question}"
+            assert result.grounded is False
+            assert result.citations == []
+            assert result.refusal_reason is not None
+            assert expected_entity in result.refusal_reason

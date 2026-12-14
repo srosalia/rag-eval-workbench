@@ -213,7 +213,7 @@ def format_markdown_table(report: EvalReportResponse) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Run the 20-question offline RAG evaluation benchmark across 4 retrieval methods."
+        description="Run the 22-question offline RAG evaluation benchmark across 4 retrieval methods."
     )
     parser.add_argument(
         "--golden",

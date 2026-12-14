@@ -68,6 +68,10 @@ class VectorStore(ABC):
         """Return top_k chunks ranked by cosine similarity."""
 
     @abstractmethod
+    def delete_document(self, doc_id: str) -> bool:
+        """Delete a document and its chunks by doc_id. Returns True if a record was removed."""
+
+    @abstractmethod
     def clear(self) -> None:
         """Delete all stored documents and chunks."""
 
@@ -289,6 +293,16 @@ class SQLiteVectorStore(VectorStore):
         ranked_indices = np.argsort(-scores)[:top_k]
         return [(chunks[int(idx)], max(0.0, float(scores[int(idx)]))) for idx in ranked_indices]
 
+    def delete_document(self, doc_id: str) -> bool:
+        conn = self._connect()
+        try:
+            conn.execute("DELETE FROM chunks WHERE doc_id = ?", (doc_id,))
+            cur = conn.execute("DELETE FROM documents WHERE doc_id = ?", (doc_id,))
+            conn.commit()
+            return cur.rowcount > 0
+        finally:
+            self._close_if_needed(conn)
+
     def clear(self) -> None:
         conn = self._connect()
         try:
@@ -509,6 +523,15 @@ class PgVectorStore(VectorStore):
                     )
                     results.append((chunk, float(row["cosine_score"])))
                 return results
+
+    def delete_document(self, doc_id: str) -> bool:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM chunks WHERE doc_id = %s", (doc_id,))
+                cur.execute("DELETE FROM documents WHERE doc_id = %s", (doc_id,))
+                deleted = cur.rowcount > 0
+            conn.commit()
+        return deleted
 
     def clear(self) -> None:
         with self._connect() as conn:

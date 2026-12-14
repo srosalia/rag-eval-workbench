@@ -150,6 +150,13 @@ class RAGPipeline:
     def list_documents(self) -> list[DocumentRecord]:
         return self.store.list_documents()
 
+    def delete_document(self, doc_id: str) -> bool:
+        """Delete a document and rebuild the sparse BM25 index."""
+        deleted = self.store.delete_document(doc_id)
+        if deleted:
+            self.refresh_sparse_index()
+        return deleted
+
     def query(
         self,
         question: str,

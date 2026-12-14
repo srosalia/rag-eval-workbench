@@ -59,16 +59,62 @@ async function loadDocuments() {
       .map(
         (doc) => `
           <li class="doc-item">
-            <div class="doc-item-title">${escapeHtml(doc.title)}</div>
-            <div class="doc-item-meta">
-              <code>${escapeHtml(doc.doc_id)}</code> · ${doc.chunk_count} chunks · sha256:${escapeHtml(doc.content_hash.slice(0, 10))}
+            <div class="doc-item-row">
+              <div class="doc-item-info">
+                <div class="doc-item-title">${escapeHtml(doc.title)}</div>
+                <div class="doc-item-meta">
+                  <code>${escapeHtml(doc.doc_id)}</code> · ${doc.chunk_count} chunks · sha256:${escapeHtml(doc.content_hash.slice(0, 10))}
+                </div>
+              </div>
+              <button
+                type="button"
+                class="btn-delete"
+                data-doc-id="${escapeHtml(doc.doc_id)}"
+                aria-label="Delete ${escapeHtml(doc.title)}"
+              >
+                Delete
+              </button>
             </div>
           </li>
         `
       )
       .join("");
+
+    listEl.querySelectorAll(".btn-delete").forEach((btn) => {
+      btn.addEventListener("click", () => handleDeleteDocument(btn));
+    });
   } catch {
     listEl.innerHTML = '<li class="doc-item"><div class="doc-item-meta">Could not load indexed documents.</div></li>';
+  }
+}
+
+async function handleDeleteDocument(buttonEl) {
+  const docId = buttonEl.getAttribute("data-doc-id");
+  const feedback = document.getElementById("corpus-feedback");
+  if (!docId) return;
+
+  buttonEl.disabled = true;
+  buttonEl.textContent = "Deleting...";
+  feedback.classList.add("hidden");
+  feedback.classList.remove("feedback-error");
+
+  try {
+    const res = await fetch(`/api/documents/${encodeURIComponent(docId)}`, {
+      method: "DELETE",
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.detail || "Could not delete document.");
+    }
+    feedback.textContent = data.message;
+    feedback.classList.remove("hidden");
+    await Promise.all([loadDocuments(), loadHealth()]);
+  } catch (err) {
+    feedback.textContent = err.message;
+    feedback.classList.add("feedback-error");
+    feedback.classList.remove("hidden");
+    buttonEl.disabled = false;
+    buttonEl.textContent = "Delete";
   }
 }
 
@@ -208,19 +254,36 @@ async function runQuery(event) {
 async function handleUpload(event) {
   event.preventDefault();
   const fileInput = document.getElementById("file-input");
+  const titleInput = document.getElementById("paste-title-input");
+  const pasteInput = document.getElementById("paste-text-input");
   const feedback = document.getElementById("upload-feedback");
   const uploadBtn = document.getElementById("upload-btn");
 
-  if (!fileInput.files.length) return;
+  const hasFile = fileInput.files && fileInput.files.length > 0;
+  const pastedText = pasteInput.value.trim();
+
+  feedback.classList.add("hidden");
+  feedback.classList.remove("feedback-error");
+
+  if (!hasFile && !pastedText) {
+    feedback.textContent = "Select a file or paste policy text before indexing.";
+    feedback.classList.add("feedback-error");
+    feedback.classList.remove("hidden");
+    return;
+  }
+
   const formData = new FormData();
-  formData.append("file", fileInput.files[0]);
+  if (hasFile) {
+    formData.append("file", fileInput.files[0]);
+  } else {
+    formData.append("title", titleInput.value.trim());
+    formData.append("pasted_text", pastedText);
+  }
   formData.append("chunk_size", document.getElementById("chunk-size-input").value);
   formData.append("chunk_overlap", document.getElementById("chunk-overlap-input").value);
 
   uploadBtn.disabled = true;
   uploadBtn.textContent = "Indexing...";
-  feedback.classList.add("hidden");
-  feedback.classList.remove("feedback-error");
 
   try {
     const res = await fetch("/api/documents", {
@@ -234,6 +297,8 @@ async function handleUpload(event) {
     feedback.textContent = `${data.message} (doc_id: ${data.doc_id}, sha256: ${data.content_hash.slice(0, 12)})`;
     feedback.classList.remove("hidden");
     fileInput.value = "";
+    titleInput.value = "";
+    pasteInput.value = "";
     await Promise.all([loadDocuments(), loadHealth()]);
   } catch (err) {
     feedback.textContent = err.message;
@@ -354,7 +419,7 @@ async function triggerBenchmarkRun() {
     alert(err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = "Run 20-Question Benchmark";
+    btn.textContent = "Run 22-Question Benchmark";
   }
 }
 

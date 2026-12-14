@@ -91,6 +91,14 @@ class DocumentUploadResponse(BaseModel):
     message: str
 
 
+class DocumentDeleteResponse(BaseModel):
+    """Result returned by DELETE /api/documents/{doc_id}."""
+
+    doc_id: str
+    deleted: bool
+    message: str
+
+
 class EvalMethodMetrics(BaseModel):
     """Aggregated offline benchmark metrics for one retrieval method."""
 

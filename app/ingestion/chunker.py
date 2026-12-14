@@ -87,50 +87,118 @@ def _extract_title_and_doc_id(text: str, filename: str, explicit_doc_id: str | N
     return title, doc_id
 
 
-def _split_markdown_sections(text: str) -> list[tuple[str, str]]:
-    """Split text by level-2/3 headings while preserving section IDs and titles."""
+_INLINE_CODE_SECTION_RE = re.compile(
+    r"\b([A-Z]{2,12}(?:-[A-Z0-9]{1,8})+\s+Sec\.?\s*\d+(?:\.\d+)*)\b"
+)
+_LINE_START_CODE_SECTION_RE = re.compile(
+    r"^(?:\[)?([A-Z]{2,12}(?:-[A-Z0-9]{1,8})*\s+Sec\.?\s*\d+(?:\.\d+)*)(?:\])?(?:\s*[·—\-:]\s*(.*))?$"
+)
+_LINE_START_GENERIC_SECTION_RE = re.compile(
+    r"^(?:\[)?((?:Section|Sec\.|Article|Art\.|Clause)\s+\d+(?:\.\d+)*)(?:\])?(?:\s*[·—\-:]\s*(.*))?$",
+    re.IGNORECASE,
+)
+
+
+def _normalize_heading_label(raw_heading: str) -> tuple[str, str]:
+    """Extract clean section label and heading sentence from a Markdown heading."""
+    cleaned = raw_heading.strip().strip("#").strip()
+    if "·" in cleaned:
+        sec_code, sec_desc = [part.strip() for part in cleaned.split("·", 1)]
+        return sec_code, f"{sec_code} — {sec_desc}."
+
+    code_match = _LINE_START_CODE_SECTION_RE.match(cleaned)
+    if code_match:
+        sec_code = code_match.group(1).strip()
+        sec_desc = (code_match.group(2) or "").strip()
+        heading_line = f"{sec_code} — {sec_desc}." if sec_desc else f"{sec_code}."
+        return sec_code, heading_line
+
+    return cleaned, f"{cleaned}."
+
+
+def _split_markdown_sections(text: str, doc_title: str = "") -> list[tuple[str, str]]:
+    """Split text by Markdown headings or inline CODE-YYYY Sec. X.Y markers."""
     lines = text.replace("\r\n", "\n").splitlines()
     sections: list[tuple[str, list[str]]] = []
-    current_section = "Overview"
+    current_section: str | None = None
     current_lines: list[str] = []
-    seen_heading = False
+    seen_top_title = False
+    seen_section_heading = False
 
     for line in lines:
         stripped = line.strip()
-        if stripped.startswith("# ") and not seen_heading:
-            # Skip top-level title line; already captured in document metadata.
-            continue
-        if stripped.lower().startswith("document id:") and not seen_heading:
-            continue
-        if stripped.lower().startswith("source:") and not seen_heading:
+        if not stripped:
             continue
 
-        heading_match = re.match(r"^#{2,3}\s+(.+)$", stripped)
+        # Capture the first top-level `# Title` as document metadata, not a body line;
+        # treat any additional `# Heading` after content begins as a real section heading.
+        if stripped.startswith("# ") and not seen_top_title and not current_lines and not seen_section_heading:
+            seen_top_title = True
+            if not doc_title:
+                doc_title = stripped[2:].strip()
+            continue
+
+        if stripped.lower().startswith("document id:") and not seen_section_heading and not current_lines:
+            continue
+        if stripped.lower().startswith("source:") and not seen_section_heading and not current_lines:
+            continue
+
+        # 1. Markdown headings (`##`, `###`, `####`, or subsequent `#`)
+        heading_match = re.match(r"^#{1,4}\s+(.+)$", stripped)
         if heading_match:
-            if current_lines and any(l.strip() for l in current_lines):
-                sections.append((current_section, current_lines))
-            seen_heading = True
-            raw_heading = heading_match.group(1).strip()
-            # Preserve exact section code before "·" if present, while also keeping full heading in body.
-            if "·" in raw_heading:
-                sec_code, sec_desc = [part.strip() for part in raw_heading.split("·", 1)]
-                current_section = sec_code
-                current_lines = [f"{sec_code} — {sec_desc}."]
-            else:
-                current_section = raw_heading
-                current_lines = [f"{raw_heading}."]
-        else:
-            if stripped:
-                current_lines.append(stripped)
+            if current_lines:
+                sections.append((current_section or doc_title or "Section 1", current_lines))
+            seen_section_heading = True
+            sec_label, heading_line = _normalize_heading_label(heading_match.group(1))
+            current_section = sec_label
+            current_lines = [heading_line]
+            continue
 
-    if current_lines and any(l.strip() for l in current_lines):
-        sections.append((current_section, current_lines))
+        # 2. Plain-text / inline-start structured section markers (e.g. `POL-2026 Sec. 1.2: ...`)
+        code_line_match = _LINE_START_CODE_SECTION_RE.match(stripped)
+        if code_line_match:
+            if current_lines:
+                sections.append((current_section or doc_title or "Section 1", current_lines))
+            seen_section_heading = True
+            sec_code = code_line_match.group(1).strip()
+            remainder = (code_line_match.group(2) or "").strip()
+            current_section = sec_code
+            current_lines = [f"{sec_code} — {remainder}" if remainder else f"{sec_code}."]
+            continue
+
+        # 3. Generic line-start markers (`Section 2.1: ...`, `Article 4 - ...`)
+        generic_line_match = _LINE_START_GENERIC_SECTION_RE.match(stripped)
+        if generic_line_match and len(stripped) <= 180:
+            if current_lines:
+                sections.append((current_section or doc_title or "Section 1", current_lines))
+            seen_section_heading = True
+            sec_code = generic_line_match.group(1).strip()
+            remainder = (generic_line_match.group(2) or "").strip()
+            current_section = sec_code
+            current_lines = [f"{sec_code} — {remainder}" if remainder else f"{sec_code}."]
+            continue
+
+        current_lines.append(stripped)
+
+    if current_lines:
+        sections.append((current_section or "", current_lines))
 
     cleaned: list[tuple[str, str]] = []
-    for sec_name, sec_lines in sections:
+    for idx, (sec_name, sec_lines) in enumerate(sections, start=1):
         body = " ".join(sec_lines).strip()
-        if body:
-            cleaned.append((sec_name, body))
+        if not body:
+            continue
+        resolved_label = sec_name.strip()
+        if not resolved_label:
+            # Check for inline `CODE-YYYY Sec. X.Y` marker inside the paragraph before falling back to title
+            inline_match = _INLINE_CODE_SECTION_RE.search(body)
+            if inline_match:
+                resolved_label = inline_match.group(1).strip()
+            elif doc_title:
+                resolved_label = doc_title
+            else:
+                resolved_label = f"Section {idx}"
+        cleaned.append((resolved_label, body))
     return cleaned
 
 
@@ -193,9 +261,9 @@ def chunk_document(
 
     content_hash = sha256_text(normalized)
     title, resolved_doc_id = _extract_title_and_doc_id(normalized, filename, explicit_doc_id=doc_id)
-    sections = _split_markdown_sections(normalized)
+    sections = _split_markdown_sections(normalized, doc_title=title)
     if not sections:
-        sections = [("Section 1", normalized)]
+        sections = [(title or "Section 1", normalized)]
 
     chunk_drafts: list[ChunkDraft] = []
     chunk_index = 0

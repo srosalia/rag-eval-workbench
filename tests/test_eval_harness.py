@@ -15,7 +15,7 @@ def test_offline_eval_harness_meets_quality_gates(seeded_pipeline: RAGPipeline, 
     )
 
     assert report_file.exists()
-    assert report.total_questions == 20
+    assert report.total_questions == 22
 
     by_method = {m.method: m for m in report.methods}
     assert set(by_method.keys()) == {"bm25", "vector", "hybrid", "hybrid_rerank"}
@@ -24,6 +24,7 @@ def test_offline_eval_harness_meets_quality_gates(seeded_pipeline: RAGPipeline, 
     hybrid_rerank = by_method["hybrid_rerank"]
 
     # Hard quality gates required by specification
+    assert hybrid_rerank.unanswerable_count == 7
     assert hybrid_rerank.recall_at_3 >= 0.90
     assert hybrid_rerank.unanswerable_refusal_rate == 1.0
     assert hybrid_rerank.citation_grounding_rate == 1.0

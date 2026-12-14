@@ -15,6 +15,115 @@ MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
     "gpt-4o-mini": (0.15, 0.60),
 }
 
+# Common uppercase abbreviations that are generic rather than external regulatory frameworks.
+_SAFE_GENERIC_ACRONYMS: frozenset[str] = frozenset(
+    {
+        "AM",
+        "PM",
+        "OK",
+        "VS",
+        "OR",
+        "AND",
+        "THE",
+        "FOR",
+        "NOT",
+        "FAQ",
+        "ID",
+        "IT",
+        "HR",
+        "UI",
+        "API",
+        "URL",
+        "PDF",
+        "TXT",
+        "CSV",
+        "JSON",
+        "SQL",
+        "HTTP",
+        "HTTPS",
+        "UTC",
+        "QA",
+        "AI",
+    }
+)
+
+# Known regulatory frameworks, legal regimes, and external jurisdictions checked case-insensitively.
+# Because grounding checks whether the matched term appears in the retrieved evidence, uploading a
+# policy covering any of these frameworks automatically allows grounded answers for it.
+_TRACKED_FRAMEWORKS_AND_JURISDICTIONS: tuple[str, ...] = (
+    "hipaa",
+    "hitech",
+    "business associate agreement",
+    "gdpr",
+    "ccpa",
+    "cpra",
+    "pci-dss",
+    "pci dss",
+    "iso 27001",
+    "iso27001",
+    "iso 9001",
+    "ferpa",
+    "osha",
+    "pipeda",
+    "lgpd",
+    "fedramp",
+    "nist",
+    "glba",
+    "sarbanes-oxley",
+    "fisma",
+    "finra",
+    "pdpa",
+    "dpdp",
+    "medicare",
+    "medicaid",
+    "california",
+    "spain",
+    "united states",
+    "united kingdom",
+    "european union",
+    "germany",
+    "france",
+    "canada",
+    "australia",
+    "singapore",
+    "japan",
+    "texas",
+    "new york",
+)
+
+_UPPERCASE_ACRONYM_RE = re.compile(r"\b([A-Z]{2,}(?:-[A-Z0-9]+)*)\b")
+
+
+def find_ungrounded_frameworks(question: str, evidence_text: str) -> list[str]:
+    """Return regulatory frameworks, uppercase acronyms, or jurisdictions asked about but absent from evidence."""
+    evidence_lower = evidence_text.lower()
+    question_lower = question.lower()
+    missing: list[str] = []
+    seen_lower: set[str] = set()
+
+    # 1. Check uppercase acronyms and regulatory codes (e.g., HIPAA, GDPR, CCPA, PCI-DSS, US, UK, EU, BAA)
+    for match in _UPPERCASE_ACRONYM_RE.findall(question):
+        if match in _SAFE_GENERIC_ACRONYMS:
+            continue
+        key = match.lower()
+        if key in seen_lower:
+            continue
+        pattern = r"\b" + re.escape(key) + r"\b"
+        if not re.search(pattern, evidence_lower):
+            seen_lower.add(key)
+            missing.append(match)
+
+    # 2. Check known regulatory frameworks and external jurisdictions case-insensitively
+    for phrase in _TRACKED_FRAMEWORKS_AND_JURISDICTIONS:
+        if phrase in seen_lower:
+            continue
+        pattern = r"\b" + re.escape(phrase) + r"\b"
+        if re.search(pattern, question_lower) and not re.search(pattern, evidence_lower):
+            seen_lower.add(phrase)
+            missing.append(phrase.upper() if len(phrase) <= 5 and " " not in phrase else phrase.title())
+
+    return missing
+
 
 @dataclass(frozen=True)
 class SynthesisResult:
@@ -108,6 +217,7 @@ class GroundedSynthesizer:
 
     def _should_refuse(
         self,
+        question: str,
         evidence: list[EvidenceChunk],
         retrieval_method: RetrievalMethod,
     ) -> tuple[bool, str | None]:
@@ -115,6 +225,18 @@ class GroundedSynthesizer:
             return True, "No indexed chunks matched the question."
 
         top = evidence[0]
+        top_evidence_text = f"{top.title} {top.section} {top.content}"
+        missing_frameworks = find_ungrounded_frameworks(question, top_evidence_text)
+        if missing_frameworks:
+            listed = ", ".join(missing_frameworks[:4])
+            return (
+                True,
+                (
+                    f"Question references external framework or entity ({listed}) "
+                    "not found in the top retrieved policy evidence."
+                ),
+            )
+
         if retrieval_method == "bm25" and top.bm25_score <= 0.0:
             return True, "BM25 found no lexical overlap with the indexed documents."
 
@@ -262,7 +384,7 @@ class GroundedSynthesizer:
         retrieval_method: RetrievalMethod,
     ) -> SynthesisResult:
         """Apply refusal guard, generate a grounded answer, and verify source citations."""
-        refused, reason = self._should_refuse(evidence, retrieval_method)
+        refused, reason = self._should_refuse(question, evidence, retrieval_method)
         if refused:
             refusal_answer = (
                 "I cannot answer this question from the indexed compliance documents. "

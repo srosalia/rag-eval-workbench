@@ -283,6 +283,7 @@ code {
 
 textarea,
 select,
+input[type="text"],
 input[type="number"],
 input[type="file"] {
   width: 100%;
@@ -533,6 +534,25 @@ input:focus {
   margin-top: 0.75rem;
 }
 
+.form-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.form-divider::before,
+.form-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
 .upload-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -541,10 +561,11 @@ input:focus {
 
 .feedback-box {
   margin-top: 0.75rem;
+  margin-bottom: 0.5rem;
   padding: 0.65rem 0.75rem;
   border-radius: 8px;
   font-size: 0.85rem;
-  border: 1px solid var(--border);
+  border: 1px solid #9CE4BF;
   background: var(--mint);
   color: var(--mint-ink);
 }
@@ -571,16 +592,55 @@ input:focus {
   background: var(--paper);
 }
 
+.doc-item-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.doc-item-info {
+  min-width: 0;
+  flex: 1;
+}
+
 .doc-item-title {
   font-weight: 650;
   font-size: 0.87rem;
   color: var(--ink);
+  word-break: break-word;
 }
 
 .doc-item-meta {
   font-size: 0.78rem;
   color: var(--ink-muted);
   margin-top: 0.15rem;
+  word-break: break-word;
+}
+
+.btn-delete {
+  appearance: none;
+  flex-shrink: 0;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-size: 0.76rem;
+  font-weight: 650;
+  padding: 0.28rem 0.58rem;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.btn-delete:hover:not(:disabled) {
+  border-color: #FCA5A5;
+  background: var(--danger-bg);
+  color: var(--danger-ink);
+}
+
+.btn-delete:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 /* Benchmark Tables */
@@ -623,6 +683,21 @@ input:focus {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.03em;
+}
+
+.benchmark-table {
+  font-size: 0.84rem;
+}
+
+.benchmark-table th,
+.benchmark-table td {
+  padding: 0.56rem 0.55rem;
+}
+
+.benchmark-table th {
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .data-table tbody tr:last-child td {

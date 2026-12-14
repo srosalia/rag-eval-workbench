@@ -101,11 +101,64 @@ def test_document_upload_deduplication_and_live_retrieval(api_client: TestClient
     assert "85" in q_data["answer"]
 
 
+def test_paste_text_upload_inline_validation_and_delete_document(api_client: TestClient) -> None:
+    # Submitting neither a file nor pasted text must return a clear 400 validation error
+    empty_resp = api_client.post("/api/documents", data={"title": "", "pasted_text": ""})
+    assert empty_resp.status_code == 400
+    assert "Select a file or paste policy text" in empty_resp.json()["detail"]
+
+    # Paste policy text with inline CODE-YYYY Sec. X.Y marker
+    pasted = (
+        "SEC-2026 Sec. 9.1: All engineering laptops must lock automatically after five (5) minutes "
+        "of screen inactivity and enforce FileVault disk encryption."
+    )
+    paste_resp = api_client.post(
+        "/api/documents",
+        data={
+            "title": "Laptop Endpoint Standard",
+            "pasted_text": pasted,
+            "chunk_size": "800",
+            "chunk_overlap": "100",
+        },
+    )
+    assert paste_resp.status_code == 200
+    paste_data = paste_resp.json()
+    assert paste_data["doc_id"] == "laptop_endpoint_standard"
+    assert paste_data["deduplicated"] is False
+    assert paste_data["chunk_count"] == 1
+
+    # Query the newly pasted policy and verify extracted section label (not Overview)
+    q_resp = api_client.post(
+        "/api/query",
+        json={
+            "question": "After how many minutes of inactivity must engineering laptops lock?",
+            "retrieval_method": "hybrid_rerank",
+            "top_k": 3,
+        },
+    )
+    assert q_resp.status_code == 200
+    q_data = q_resp.json()
+    assert q_data["refused"] is False
+    assert q_data["citations"][0]["doc_id"] == "laptop_endpoint_standard"
+    assert q_data["citations"][0]["section"] == "SEC-2026 Sec. 9.1"
+
+    # Delete the uploaded document and confirm corpus count drops and 404 on second delete
+    del_resp = api_client.delete("/api/documents/laptop_endpoint_standard")
+    assert del_resp.status_code == 200
+    assert del_resp.json()["deleted"] is True
+
+    docs = api_client.get("/api/documents").json()
+    assert all(d["doc_id"] != "laptop_endpoint_standard" for d in docs)
+
+    missing_del = api_client.delete("/api/documents/laptop_endpoint_standard")
+    assert missing_del.status_code == 404
+
+
 def test_eval_endpoints_run_and_cache_report(api_client: TestClient) -> None:
     run_resp = api_client.post("/api/eval/run")
     assert run_resp.status_code == 200
     report = run_resp.json()
-    assert report["total_questions"] == 20
+    assert report["total_questions"] == 22
     assert len(report["methods"]) == 4
 
     latest_resp = api_client.get("/api/eval/latest")

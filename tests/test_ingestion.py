@@ -63,3 +63,29 @@ def test_pdf_without_text_raises_clean_error() -> None:
 
     with pytest.raises(ValueError, match="no extractable text"):
         extract_text_from_bytes("blank.pdf", buf.getvalue())
+
+
+def test_uploaded_markdown_and_inline_section_markers_avoid_overview_fallback() -> None:
+    # Case 1: Markdown with # Title only (no ## headings) uses title instead of Overview
+    title_only_md = "# Remote Work Policy\n\nEmployees working remotely must enable full-disk encryption.\n"
+    parsed_title = chunk_document(title_only_md, filename="remote.md")
+    assert len(parsed_title.chunks) == 1
+    assert parsed_title.chunks[0].section == "Remote Work Policy"
+    assert parsed_title.chunks[0].section != "Overview"
+
+    # Case 2: Plain text with inline CODE-YYYY Sec. X.Y markers extracts real section codes
+    inline_txt = (
+        "HR-2026 Sec. 4.2: Employees receive a monthly home-office connectivity stipend of USD 60.\n\n"
+        "HR-2026 Sec. 4.3 — Equipment Refresh\n"
+        "Company laptops are replaced every three (3) years.\n"
+    )
+    parsed_inline = chunk_document(inline_txt, filename="hr_stipends.txt")
+    assert [c.section for c in parsed_inline.chunks] == ["HR-2026 Sec. 4.2", "HR-2026 Sec. 4.3"]
+
+    # Case 3: Markdown with ## CODE-YYYY Sec. X.Y and paragraph-embedded marker
+    embedded_md = (
+        "# Vendor Onboarding Standard\n\n"
+        "Under VND-2026 Sec. 2.1, every tier-1 supplier must submit an annual SOC 2 report.\n"
+    )
+    parsed_embedded = chunk_document(embedded_md, filename="vendor_onboarding.md")
+    assert parsed_embedded.chunks[0].section == "VND-2026 Sec. 2.1"

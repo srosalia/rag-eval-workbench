@@ -8,8 +8,10 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import Settings, get_settings
+from app.ingestion.chunker import slugify_doc_id
 from app.rag.pipeline import RAGPipeline
 from app.schemas import (
+    DocumentDeleteResponse,
     DocumentRecord,
     DocumentUploadResponse,
     EvalReportResponse,
@@ -85,17 +87,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/documents", response_model=DocumentUploadResponse)
     async def upload_document(
         request: Request,
-        file: UploadFile = File(...),
+        file: UploadFile | None = File(default=None),
+        title: str | None = Form(default=None),
+        pasted_text: str | None = Form(default=None),
         chunk_size: int | None = Form(default=None),
         chunk_overlap: int | None = Form(default=None),
     ) -> DocumentUploadResponse:
         pipeline = _get_pipeline(request)
-        if not file.filename:
-            raise HTTPException(status_code=400, detail="Upload must include a filename.")
-
-        raw_bytes = await file.read()
-        if not raw_bytes:
-            raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
         if chunk_size is not None and (chunk_size < 150 or chunk_size > 4000):
             raise HTTPException(status_code=422, detail="chunk_size must be between 150 and 4000.")
@@ -107,15 +105,58 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 detail="chunk_overlap must be >= 0 and smaller than chunk_size.",
             )
 
+        has_file = file is not None and bool(file.filename)
+        clean_pasted = (pasted_text or "").strip()
+
+        if not has_file and not clean_pasted:
+            raise HTTPException(
+                status_code=400,
+                detail="Select a file or paste policy text before indexing.",
+            )
+
+        if has_file and file is not None:
+            raw_bytes = await file.read()
+            if not raw_bytes:
+                raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+            try:
+                return pipeline.ingest_bytes(
+                    filename=file.filename or "uploaded.txt",
+                    raw_bytes=raw_bytes,
+                    chunk_size=resolved_size,
+                    chunk_overlap=resolved_overlap,
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        clean_title = (title or "").strip()
+        text_payload = clean_pasted
+        if clean_title and not text_payload.lstrip().startswith("# "):
+            text_payload = f"# {clean_title}\n\n{text_payload}"
+        derived_slug = slugify_doc_id(clean_title or "pasted_policy")
+        filename = f"{derived_slug}.md"
+
         try:
-            return pipeline.ingest_bytes(
-                filename=file.filename,
-                raw_bytes=raw_bytes,
+            return pipeline.ingest_text(
+                text=text_payload,
+                filename=filename,
+                source_path=f"paste://{filename}",
                 chunk_size=resolved_size,
                 chunk_overlap=resolved_overlap,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.delete("/api/documents/{doc_id}", response_model=DocumentDeleteResponse)
+    def delete_document(doc_id: str, request: Request) -> DocumentDeleteResponse:
+        pipeline = _get_pipeline(request)
+        deleted = pipeline.delete_document(doc_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail=f"Document '{doc_id}' not found.")
+        return DocumentDeleteResponse(
+            doc_id=doc_id,
+            deleted=True,
+            message=f"Deleted document '{doc_id}' and its chunks.",
+        )
 
     @app.get("/api/eval/latest", response_model=EvalReportResponse)
     def get_latest_eval(request: Request) -> EvalReportResponse:

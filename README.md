@@ -2,7 +2,7 @@
 
 `rag-eval-workbench` is a Hybrid-RAG retrieval service and offline evaluation harness for compliance and policy documents. It compares four retrieval strategies (`bm25`, `vector`, `hybrid`, and `hybrid_rerank`), attaches verifiable `[doc_id · section]` citations to every grounded answer, and refuses out-of-scope questions when retrieved evidence is too weak.
 
-> **Honest Mode Notice:** By default, the app runs in **local deterministic mode** (`LLM_PROVIDER=mock`, `EMBEDDING_PROVIDER=local`, `DATABASE_URL=sqlite:///./data/rag_workbench.db`). You do not need an API key or Docker to run the web UI, `pytest`, or the 20-question benchmark. Set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` and PostgreSQL `DATABASE_URL` to switch to live LLM synthesis, OpenAI embeddings, and `pgvector`.
+> **Honest Mode Notice:** By default, the app runs in **local deterministic mode** (`LLM_PROVIDER=mock`, `EMBEDDING_PROVIDER=local`, `DATABASE_URL=sqlite:///./data/rag_workbench.db`). You do not need an API key or Docker to run the web UI, `pytest`, or the 22-question benchmark. Set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` and PostgreSQL `DATABASE_URL` to switch to live LLM synthesis, OpenAI embeddings, and `pgvector`.
 
 ## Architecture
 
@@ -25,23 +25,23 @@ flowchart LR
 
 ## Measured 4-Method Benchmark (Local Deterministic Mode)
 
-Results below come directly from running `PYTHONPATH=. python eval/run_rag_eval.py` on the 20-question golden dataset (`data/eval_golden.jsonl`: 15 answerable compliance questions and 5 unanswerable trap questions).
+Results below come directly from running `PYTHONPATH=. python eval/run_rag_eval.py` on the 22-question golden dataset (`data/eval_golden.jsonl`: 15 answerable compliance questions and 7 unanswerable traps, including domain-adjacent HIPAA and California CCPA questions).
 
 - **Execution Mode:** `llm=mock-deterministic`, `embeddings=local-deterministic-384d`, `storage=sqlite`
 - **Cost Projections:** Computed from real measured prompt and completion token counts using published list rates for Claude Sonnet 4.5 (`$3.00` / 1M input, `$15.00` / 1M output) and GPT-4o-mini (`$0.15` / 1M input, `$0.60` / 1M output). Local mock runtime cost is `$0.00`.
 
-| Method | Recall@3 | MRR@3 | Citation Grounding | Unanswerable Refusal | p50 Latency (ms) | p95 Latency (ms) | Est. / 100q (Claude Sonnet 4.5) | Est. / 100q (GPT-4o-mini) |
+| Method | Recall@3 | MRR@3 | Grounding | Refusal | p50 (ms) | p95 (ms) | Claude / 100q | GPT-4o-mini / 100q |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `bm25` | 93.3% | 0.811 | 93.3% | 100.0% | 7.20 | 8.03 | `$0.2646` | `$0.0118` |
-| `vector` | 100.0% | 0.933 | 100.0% | 100.0% | 7.32 | 8.10 | `$0.2815` | `$0.0125` |
-| `hybrid` | 100.0% | 0.900 | 100.0% | 100.0% | 7.13 | 7.97 | `$0.2874` | `$0.0128` |
-| `hybrid_rerank` | **100.0%** | **0.967** | **100.0%** | **100.0%** | 7.14 | 8.01 | `$0.2931` | `$0.0130` |
+| `bm25` | 93.3% | 0.811 | 93.3% | 100.0% | 7.50 | 8.48 | `$0.2459` | `$0.0109` |
+| `vector` | 100.0% | 0.933 | 100.0% | 100.0% | 7.23 | 8.15 | `$0.2613` | `$0.0116` |
+| `hybrid` | 100.0% | 0.900 | 100.0% | 100.0% | 7.17 | 8.10 | `$0.2666` | `$0.0118` |
+| `hybrid_rerank` | **100.0%** | **0.967** | **100.0%** | **100.0%** | 7.49 | 8.52 | `$0.2718` | `$0.0121` |
 
 ### Why Hybrid + Rerank Wins
 
 1. **Sparse `bm25` misses paraphrases.** When a user asks about "offboarded workers losing logins after resigning versus being fired," pure BM25 misses `SOC2-CC6.2` because the policy text uses "voluntary departures" and "SCIM deprovisioning."
 2. **Dense `vector` recovers paraphrases but can tie on sibling clauses.** Vector search reaches 100% Recall@3, yet places `NPC-16-03 Sec. 17` ahead of `Sec. 11` and `GPPB-IRR Sec. 37` ahead of `Sec. 39`.
-3. **Hybrid RRF + Cross-Feature Reranker pushes the exact section to rank #1.** Fusing BM25 and dense ranks (`k=60`) preserves 100% Recall@3, and the reranker scores section-heading alignment, exact phrases, policy codes, and concept coverage to lift MRR@3 to **0.967** while keeping **100%** refusal accuracy on all 5 out-of-scope traps.
+3. **Hybrid RRF + Cross-Feature Reranker pushes the exact section to rank #1.** Fusing BM25 and dense ranks (`k=60`) preserves 100% Recall@3, and the reranker scores section-heading alignment, exact phrases, policy codes, and concept coverage to lift MRR@3 to **0.967** while keeping **100%** refusal accuracy on all 7 out-of-scope and domain-adjacent traps.
 
 ## Seeded Compliance Corpus (`data/corpus/`)
 
@@ -66,7 +66,7 @@ pip install -r requirements.txt
 # Run the full test suite
 pytest -v
 
-# Run the 20-question 4-method benchmark
+# Run the 22-question 4-method benchmark
 PYTHONPATH=. python eval/run_rag_eval.py
 
 # Start the FastAPI server and Web UI
@@ -106,16 +106,17 @@ If an API key is blank, the app automatically falls back to deterministic local/
 | `/health` | `GET` | Report active storage backend, LLM/embedding provider, document count, and chunk count |
 | `/api/query` | `POST` | Run retrieval (`bm25`, `vector`, `hybrid`, `hybrid_rerank`), refusal guard, and grounded synthesis |
 | `/api/documents` | `GET` | List all indexed documents with SHA-256 hashes and chunk counts |
-| `/api/documents` | `POST` | Upload `.md`, `.txt`, or `.pdf` with configurable `chunk_size`, `chunk_overlap`, and SHA-256 deduplication |
+| `/api/documents` | `POST` | Upload `.md`, `.txt`, or `.pdf`—or submit pasted policy text—with configurable chunking and SHA-256 deduplication |
+| `/api/documents/{doc_id}` | `DELETE` | Remove an indexed document and its chunks from storage and rebuild the BM25 index |
 | `/api/eval/latest` | `GET` | Fetch the latest saved 4-method benchmark JSON report |
-| `/api/eval/run` | `POST` | Run the 20-question 4-method benchmark live and return metrics + per-question traces |
+| `/api/eval/run` | `POST` | Run the 22-question 4-method benchmark live and return metrics + per-question traces |
 
 ## Design Trade-Offs
 
 - **Local deterministic embeddings vs neural embeddings:** The local 384-dim embedder combines character n-grams, word n-grams, and compliance concept projections so CI and offline demos run in milliseconds with zero network calls. For arbitrary open-domain corpora beyond policy/compliance text, switch `EMBEDDING_PROVIDER=openai` (or plug in a local sentence-transformer behind the `Embedder` interface).
 - **SQLite + NumPy vs PostgreSQL + `pgvector`:** SQLite performs exact NumPy matrix cosine similarity, which is fast for thousands of chunks and removes setup friction for local testing. PostgreSQL + `pgvector` adds HNSW approximate nearest-neighbor indexing and `tsvector` GIN full-text search for production scale.
 - **Extractive mock synthesis vs live LLM generation:** Mock synthesis strictly extracts relevant sentences from verified chunks so citations are deterministic and reproducible in CI. Live Anthropic Claude or OpenAI modes produce smoother multi-clause prose while preserving the same `[doc_id · section]` citation contract and refusal guard.
-- **Strict refusal threshold:** Setting `REFUSAL_THRESHOLD=0.22` catches 100% of out-of-scope trap questions in the golden set with 0% false refusals. On a new corpus, recalibrate the threshold against a small labeled mix of answerable and unanswerable questions before shipping.
+- **Strict refusal guard (support score + framework grounding):** Setting `REFUSAL_THRESHOLD=0.22` and verifying that named regulatory frameworks, acronyms, and external jurisdictions (such as `HIPAA`, `CCPA`, `GDPR`, `US`, or `California`) actually appear in the top retrieved evidence catches 100% of out-of-scope and domain-adjacent trap questions with 0% false refusals. Uploading a policy covering that framework automatically satisfies the grounding check.
 
 ## License
 
