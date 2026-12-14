@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RAG Eval Workbench — Hybrid Retrieval &amp; Citation Grounding</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">RE</div>
+        <div>
+          <h1>RAG Eval Workbench</h1>
+          <p class="subtitle">Compare sparse, dense, hybrid RRF, and reranked retrieval with strict citations and refusal checks.</p>
+        </div>
+      </div>
+      <div class="runtime-pills" id="runtime-pills" aria-live="polite">
+        <span class="pill pill-neutral">Loading runtime status...</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <nav class="tab-bar" role="tablist" aria-label="Workbench views">
+      <button
+        id="tab-search"
+        class="tab-btn active"
+        role="tab"
+        aria-selected="true"
+        aria-controls="panel-search"
+        type="button"
+      >
+        Search &amp; Citations
+      </button>
+      <button
+        id="tab-benchmark"
+        class="tab-btn"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-benchmark"
+        type="button"
+      >
+        Benchmark Comparison
+      </button>
+    </nav>
+
+    <!-- VIEW 1: Search & Citations -->
+    <section id="panel-search" class="tab-panel active" role="tabpanel" aria-labelledby="tab-search">
+      <div class="grid-search">
+        <div class="col-primary">
+          <div class="card">
+            <div class="card-header">
+              <h2>Ask the Compliance Corpus</h2>
+              <span class="helper-note">Answers cite verified sections or refuse when evidence is weak.</span>
+            </div>
+
+            <div class="preset-row" aria-label="Preset compliance questions">
+              <button type="button" class="preset-chip" data-question="How soon must a company report a serious leak of sensitive customer records to the privacy regulator?">
+                NPC 72h Breach Rule
+              </button>
+              <button type="button" class="preset-chip" data-question="What are the acceptable Bid Security forms and required percentage rates under GPPB-IRR Sec. 27?">
+                GPPB Bid Security
+              </button>
+              <button type="button" class="preset-chip" data-question="What billing discount applies if enterprise availability dips to 99.30%, and what is the filing window?">
+                SLA Service Credits
+              </button>
+              <button type="button" class="preset-chip" data-question="How fast must offboarded workers lose workspace logins after resigning versus being fired?">
+                SCIM Offboarding SLA
+              </button>
+              <button type="button" class="preset-chip preset-trap" data-question="What is the maximum administrative fine under EU GDPR Article 82 for late filings in Spain?">
+                Trap: EU GDPR Spain (Unanswerable)
+              </button>
+            </div>
+
+            <form id="query-form" class="query-form">
+              <label for="question-input" class="field-label">Question</label>
+              <textarea
+                id="question-input"
+                rows="3"
+                placeholder="Ask about NPC breach notification, GPPB public bidding, SaaS SLAs, or SOC 2 controls..."
+                required
+              ></textarea>
+
+              <div class="controls-row">
+                <div class="control-group">
+                  <label for="method-select" class="field-label">Retrieval Method</label>
+                  <select id="method-select">
+                    <option value="hybrid_rerank" selected>hybrid_rerank (RRF + Cross-Feature Rerank)</option>
+                    <option value="hybrid">hybrid (BM25 + Vector RRF, k=60)</option>
+                    <option value="vector">vector (Dense Cosine Similarity)</option>
+                    <option value="bm25">bm25 (Okapi BM25 Sparse)</option>
+                  </select>
+                </div>
+
+                <div class="control-group control-small">
+                  <label for="topk-select" class="field-label">Top-K Chunks</label>
+                  <select id="topk-select">
+                    <option value="3" selected>3</option>
+                    <option value="5">5</option>
+                    <option value="8">8</option>
+                  </select>
+                </div>
+
+                <button id="run-query-btn" type="submit" class="btn btn-primary">
+                  Run Query
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div id="answer-card" class="card hidden" aria-live="polite">
+            <div class="card-header">
+              <h2>Grounded Answer</h2>
+              <span id="answer-status-badge" class="status-badge">Grounded</span>
+            </div>
+
+            <p id="answer-text" class="answer-text"></p>
+            <p id="refusal-reason" class="refusal-note hidden"></p>
+
+            <div id="citations-block" class="citations-block hidden">
+              <div class="sub-label">Verified Citations (click to highlight evidence)</div>
+              <div id="citation-badges" class="citation-badges"></div>
+            </div>
+
+            <div id="telemetry-strip" class="telemetry-strip"></div>
+          </div>
+
+          <div id="evidence-card" class="card hidden">
+            <div class="card-header">
+              <h2>Ranked Evidence Chunks</h2>
+              <span id="evidence-subtitle" class="helper-note"></span>
+            </div>
+            <div id="evidence-list" class="evidence-list"></div>
+          </div>
+        </div>
+
+        <aside class="col-sidebar">
+          <div class="card">
+            <div class="card-header">
+              <h2>Upload Policy Document</h2>
+            </div>
+            <p class="muted-copy">Add a <code>.md</code>, <code>.txt</code>, or <code>.pdf</code> file. The server splits text deterministically and skips duplicates by SHA-256 hash.</p>
+
+            <form id="upload-form" class="upload-form">
+              <label for="file-input" class="field-label">Document File</label>
+              <input id="file-input" type="file" accept=".md,.markdown,.txt,.pdf" required />
+
+              <div class="upload-grid">
+                <div>
+                  <label for="chunk-size-input" class="field-label">Chunk Size (chars)</label>
+                  <input id="chunk-size-input" type="number" min="150" max="4000" value="1000" />
+                </div>
+                <div>
+                  <label for="chunk-overlap-input" class="field-label">Overlap (chars)</label>
+                  <input id="chunk-overlap-input" type="number" min="0" max="1000" value="150" />
+                </div>
+              </div>
+
+              <button id="upload-btn" type="submit" class="btn btn-secondary btn-full">
+                Index Document
+              </button>
+            </form>
+
+            <div id="upload-feedback" class="feedback-box hidden" aria-live="polite"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Indexed Corpus</h2>
+              <span id="corpus-count-badge" class="pill pill-neutral">0 docs</span>
+            </div>
+            <ul id="document-list" class="doc-list"></ul>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- VIEW 2: Benchmark Comparison -->
+    <section id="panel-benchmark" class="tab-panel" role="tabpanel" aria-labelledby="tab-benchmark">
+      <div class="card">
+        <div class="card-header benchmark-header">
+          <div>
+            <h2>20-Question Retrieval Benchmark</h2>
+            <p class="muted-copy">Measures 15 answerable compliance questions and 5 unanswerable trap questions across all four retrieval modes.</p>
+          </div>
+          <button id="run-eval-btn" type="button" class="btn btn-primary">
+            Run 20-Question Benchmark
+          </button>
+        </div>
+
+        <div id="eval-meta" class="eval-meta"></div>
+
+        <div class="table-wrap">
+          <table class="data-table" id="benchmark-table">
+            <thead>
+              <tr>
+                <th>Method</th>
+                <th class="num">Recall@3</th>
+                <th class="num">MRR@3</th>
+                <th class="num">Citation Grounding</th>
+                <th class="num">Unanswerable Refusal</th>
+                <th class="num">p50 Latency</th>
+                <th class="num">p95 Latency</th>
+                <th class="num">Est. / 100q (Claude Sonnet 4.5)</th>
+                <th class="num">Est. / 100q (GPT-4o-mini)</th>
+              </tr>
+            </thead>
+            <tbody id="benchmark-tbody">
+              <tr>
+                <td colspan="9" class="empty-cell">Click "Run 20-Question Benchmark" to measure all four retrieval methods.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" id="trace-card">
+        <div class="card-header benchmark-header">
+          <div>
+            <h2>Per-Question Evaluation Trace</h2>
+            <p class="muted-copy">Inspect retrieved sections, hit status, and refusal decisions for each golden question.</p>
+          </div>
+          <div class="control-group control-inline">
+            <label for="trace-method-select" class="field-label">Inspect Method</label>
+            <select id="trace-method-select">
+              <option value="hybrid_rerank" selected>hybrid_rerank</option>
+              <option value="hybrid">hybrid</option>
+              <option value="vector">vector</option>
+              <option value="bm25">bm25</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Question</th>
+                <th>Expected Section</th>
+                <th>Top Retrieved Section</th>
+                <th class="num">Outcome</th>
+                <th class="num">Latency</th>
+              </tr>
+            </thead>
+            <tbody id="trace-tbody">
+              <tr>
+                <td colspan="6" class="empty-cell">No benchmark trace loaded yet.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
