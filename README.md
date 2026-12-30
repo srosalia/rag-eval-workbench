@@ -27,6 +27,8 @@ flowchart LR
 
 ## Measured 4-Method Benchmark (Local Deterministic Mode)
 
+The CLI pins mock synthesis and local embeddings even when live providers are configured. The Python benchmark requires `top_k=3`. The query API still accepts other depths.
+
 These results come from running `PYTHONPATH=. python eval/run_rag_eval.py` on the 22-question golden set (`data/eval_golden.jsonl`). The set has 15 answerable policy questions and 7 unanswerable traps, including domain-adjacent HIPAA and CCPA questions.
 
 - **Execution Mode:** `llm=mock-deterministic`, `embeddings=local-deterministic-384d`, `storage=sqlite`
@@ -42,9 +44,18 @@ These results come from running `PYTHONPATH=. python eval/run_rag_eval.py` on th
 ### What the scores measure
 
 - **Retrieval:** For each of the 15 answerable questions, Recall@3 counts a hit when the expected document and section appear in the top three. MRR@3 averages the reciprocal rank of the first match, with zero for a miss.
-- **Retrieved-citation coverage (legacy):** The [evaluator](eval/run_rag_eval.py) counts an answerable case when the response is marked `grounded`, is not refused and has at least one citation, with every structured citation ID present in the retrieved chunks. The denominator is all 15 answerable questions. This is the `citation_grounding_rate` field labeled “Grounding” in the UI.
+- **Retrieved-citation coverage (legacy):** The [evaluator](eval/run_rag_eval.py) counts an answerable case when the response is marked `grounded`, is not refused and has at least one citation, with every structured citation ID present in the retrieved chunks. The denominator is all 15 answerable questions. This is the `citation_grounding_rate` field labeled “Legacy coverage” in the UI.
 - **Citation limits:** The [synthesizer](app/rag/synthesizer.py) can infer a citation from a section name or append a source tag when it finds no match. The score does not distinguish those paths from explicit citations or require a citation to the expected section. Claim-level factual support and live-model performance are unmeasured in this benchmark.
-- **Refusals:** A clean refusal on one of the seven traps requires `refused=true`, `grounded=false` and no citations. False refusals are counted separately across the 15 answerable questions.
+- **Refusals:** A clean refusal on one of the seven traps requires `refused=true`, `grounded=false` and no structured citations or raw attempts. Saved v1 reports checked only structured citations for this condition. False refusals are counted separately across the 15 answerable questions.
+
+### Citation provenance in report v2
+
+The query API and per-question traces expose `citation_audit`. The [parser](app/rag/synthesizer.py) records each opening square bracket in the original answer as an attempt, including repeats, malformed tags and ordinary bracketed text. It checks the exact `[doc_id · section]` string against retrieved chunks. Zero matches are unknown and multiple matching chunk IDs are ambiguous. Inferred section matches and automatically appended tags are tracked separately.
+
+- **Raw presence** counts non-refused answerable responses with an attempt divided by all non-refused answerable responses. **Auto-added** uses that same denominator for responses with an appended tag.
+- **Raw validity** counts attempts resolving to exactly one retrieved chunk divided by all attempts in those responses. A valid link can still accompany a false claim.
+- In the offline hybrid-rerank run, 15/15 answers had raw tags, 20/20 attempts resolved uniquely and 0/15 answers needed automatic attachment. The mock synthesizer builds these tags from retrieved passages.
+- Reports retain the legacy fields. Missing v2 metrics in saved v1 reports and empty denominators for new rates display as N/A. `claim_support` remains null.
 
 ### Retrieval results on this dataset
 

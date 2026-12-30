@@ -12,10 +12,12 @@ from app.config import Settings
 from app.rag.pipeline import RAGPipeline
 from app.rag.synthesizer import calculate_model_cost_usd
 from app.schemas import (
+    CitationMetrics,
     EvalMethodMetrics,
     EvalQuestionResult,
     EvalReportResponse,
     RetrievalMethod,
+    RAGQueryResponse,
 )
 
 EVAL_METHODS: tuple[RetrievalMethod, ...] = (
@@ -40,6 +42,34 @@ def load_golden_dataset(path: Path) -> list[dict]:
     return items
 
 
+def clean_refusal(response: RAGQueryResponse) -> bool:
+    return (
+        response.refused and not response.grounded and not response.citations
+        and response.citation_audit is not None and not response.citation_audit.attempts
+    )
+
+
+def citation_metrics(traces: list[EvalQuestionResult]) -> CitationMetrics:
+    audits = [t.citation_audit for t in traces if t.answerable and not t.refused]
+    if any(a is None for a in audits):
+        raise ValueError("Missing citation provenance in a new evaluation")
+    attempts = [item for audit in audits for item in audit.attempts]
+    present = sum(bool(a.attempts) for a in audits)
+    valid = sum(item.status == "valid" for item in attempts)
+    appended = sum(a.appended_chunk_id is not None for a in audits)
+    return CitationMetrics(
+        answered=len(audits),
+        with_attempts=present,
+        attempts=len(attempts),
+        valid_attempts=valid,
+        with_append=appended,
+        with_inference=sum(bool(a.inferred_chunk_ids) for a in audits),
+        raw_presence=present / len(audits) if audits else None,
+        raw_validity=valid / len(attempts) if attempts else None,
+        automatic_rate=appended / len(audits) if audits else None,
+    )
+
+
 def run_evaluation(
     pipeline: RAGPipeline,
     golden_path: Path | None = None,
@@ -47,6 +77,8 @@ def run_evaluation(
     top_k: int = 3,
 ) -> EvalReportResponse:
     """Run the 4-method evaluation benchmark on the golden dataset and optionally save JSON output."""
+    if top_k != 3:
+        raise ValueError("The @3 benchmark requires top_k=3")
     dataset_path = golden_path or pipeline.settings.eval_golden_path
     questions = load_golden_dataset(dataset_path)
 
@@ -77,7 +109,7 @@ def run_evaluation(
             claude_costs.append(calculate_model_cost_usd(response.tokens, "claude-sonnet-4-5"))
             gpt4o_mini_costs.append(calculate_model_cost_usd(response.tokens, "gpt-4o-mini"))
 
-            retrieved_pairs = [(e.doc_id, e.section) for e in response.evidence]
+            retrieved_pairs = [(e.doc_id, e.section) for e in response.evidence[:3]]
             retrieved_labels = [f"{e.doc_id} · {e.section}" for e in response.evidence]
 
             if item["answerable"]:
@@ -111,6 +143,7 @@ def run_evaluation(
                         retrieved_sections=retrieved_labels,
                         hit_at_3=hit,
                         reciprocal_rank=round(rr, 4),
+                        citation_audit=response.citation_audit,
                         grounded=response.grounded,
                         refused=response.refused,
                         latency_ms=response.latency_ms,
@@ -118,7 +151,7 @@ def run_evaluation(
                 )
             else:
                 unanswerable_total += 1
-                if response.refused and not response.grounded and len(response.citations) == 0:
+                if clean_refusal(response):
                     traps_refused += 1
 
                 question_traces.append(
@@ -131,6 +164,7 @@ def run_evaluation(
                         retrieved_sections=retrieved_labels,
                         hit_at_3=None,
                         reciprocal_rank=None,
+                        citation_audit=response.citation_audit,
                         grounded=response.grounded,
                         refused=response.refused,
                         latency_ms=response.latency_ms,
@@ -149,6 +183,7 @@ def run_evaluation(
                 unanswerable_count=unanswerable_total,
                 recall_at_3=round(hits_at_3 / max(answerable_total, 1), 4),
                 mrr_at_3=round(rr_sum / max(answerable_total, 1), 4),
+                citation_metrics=citation_metrics(question_traces),
                 citation_grounding_rate=round(grounded_answerable / max(answerable_total, 1), 4),
                 unanswerable_refusal_rate=round(traps_refused / max(unanswerable_total, 1), 4),
                 false_refusal_rate=round(false_refusals / max(answerable_total, 1), 4),
@@ -161,6 +196,7 @@ def run_evaluation(
         details_by_method[method] = question_traces
 
     report = EvalReportResponse(
+        report_version=2,
         generated_at=datetime.now(timezone.utc).isoformat(),
         dataset_path=str(dataset_path),
         total_questions=len(questions),
@@ -193,21 +229,30 @@ def format_markdown_table(report: EvalReportResponse) -> str:
         f"RAG Eval Workbench — 4-Method Benchmark ({report.total_questions} questions)",
         f"Mode: llm={report.llm_provider} | embeddings={report.embedding_provider} | storage={report.storage_backend}",
         "",
-        "| Method | Recall@3 | MRR@3 | Citation Grounding | Unanswerable Refusal | p50 Latency (ms) | p95 Latency (ms) | Est. / 100q (Claude Sonnet 4.5) | Est. / 100q (GPT-4o-mini) |",
-        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+        "| Method | Recall@3 | MRR@3 | Legacy citation coverage | Raw presence | Raw validity | Auto-added | Trap refusal | False refusal | p50 Latency (ms) | p95 Latency (ms) | Est. / 100q (Claude Sonnet 4.5) | Est. / 100q (GPT-4o-mini) |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
+    def percent(value: float | None) -> str:
+        return "N/A" if value is None else f"{value * 100:.1f}%"
+
     for m in report.methods:
+        c = m.citation_metrics
         lines.append(
             f"| `{m.method}` "
             f"| {m.recall_at_3 * 100:.1f}% "
             f"| {m.mrr_at_3:.3f} "
             f"| {m.citation_grounding_rate * 100:.1f}% "
+            f"| {percent(c.raw_presence if c else None)} "
+            f"| {percent(c.raw_validity if c else None)} "
+            f"| {percent(c.automatic_rate if c else None)} "
             f"| {m.unanswerable_refusal_rate * 100:.1f}% "
+            f"| {m.false_refusal_rate * 100:.1f}% "
             f"| {m.p50_latency_ms:.2f} "
             f"| {m.p95_latency_ms:.2f} "
             f"| ${m.projected_cost_100_claude_sonnet_usd:.4f} "
             f"| ${m.projected_cost_100_gpt4o_mini_usd:.4f} |"
         )
+    lines.extend(["", "Claim-level factual support is unmeasured."])
     return "\n".join(lines)
 
 
@@ -236,6 +281,8 @@ def main() -> int:
     args = parser.parse_args()
 
     settings = Settings(
+        llm_provider="mock",
+        embedding_provider="local",
         database_url=args.database_url,
         eval_golden_path=args.golden,
         eval_report_path=args.output,

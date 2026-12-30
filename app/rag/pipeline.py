@@ -185,6 +185,7 @@ class RAGPipeline:
             refused=synthesis.refused,
             refusal_reason=synthesis.refusal_reason,
             citations=synthesis.citations,
+            citation_audit=synthesis.citation_audit,
             evidence=evidence,
             retrieval_method=retrieval_method,
             llm_provider=synthesis.llm_provider,

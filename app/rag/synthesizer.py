@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import httpx
 
 from app.rag.bm25 import tokenize
-from app.schemas import Citation, EvidenceChunk, RetrievalMethod, TokenUsage
+from app.schemas import Citation, CitationAttempt, CitationAudit, EvidenceChunk, RetrievalMethod, TokenUsage
 
 # Published reference list pricing (USD per 1M tokens) for cost projection
 MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
@@ -137,6 +137,25 @@ class SynthesisResult:
     tokens: TokenUsage
     estimated_cost_usd: float
     llm_provider: str
+    citation_audit: CitationAudit = field(default_factory=CitationAudit)
+
+
+def audit_citations(answer: str, evidence: list[EvidenceChunk]) -> CitationAudit:
+    """Count bracket attempts before any inference or appended source changes the answer."""
+    audit = CitationAudit()
+    for match in re.finditer(r"\[[^\[\]\n]*\]?", answer):
+        tag = match.group()
+        if not re.fullmatch(r"\[[^·\[\]]+ · [^·\[\]]+\]", tag):
+            audit.attempts.append(CitationAttempt(tag=tag, status="malformed"))
+            continue
+        ids = {e.chunk_id for e in evidence if tag == f"[{e.doc_id} · {e.section}]"}
+        if len(ids) == 1:
+            audit.attempts.append(CitationAttempt(tag=tag, status="valid", chunk_id=ids.pop()))
+        else:
+            audit.attempts.append(CitationAttempt(
+                tag=tag, status="ambiguous" if ids else "unknown"
+            ))
+    return audit
 
 
 def estimate_tokens(text: str) -> int:
@@ -423,26 +442,31 @@ class GroundedSynthesizer:
             answer, tokens = self._synthesize_mock(question, selected, full_prompt)
             cost_usd = 0.0
 
-        # Verify which retrieved chunks are cited inline; attach structured Citation records.
+        audit = audit_citations(answer, evidence)
+        # Keep legacy section matching separate from exact raw tag validation.
         cited_chunks: list[EvidenceChunk] = []
         for chunk in evidence:
             expected_tag = f"[{chunk.doc_id} · {chunk.section}]"
             if expected_tag in answer or chunk.section in answer:
                 cited_chunks.append(chunk)
+                if expected_tag not in answer:
+                    audit.inferred_chunk_ids.append(chunk.chunk_id)
 
         if not cited_chunks and selected:
-            # Ensure deterministic grounding tag if a live LLM omitted the bracket format.
+            # Preserve the existing refusal and attachment paths.
             if "insufficient evidence" in answer.lower():
                 return SynthesisResult(
                     answer=answer,
                     grounded=False,
                     refused=True,
+                    citation_audit=audit,
                     refusal_reason="Model declined to answer due to insufficient evidence.",
                     citations=[],
                     tokens=tokens,
                     estimated_cost_usd=cost_usd,
                     llm_provider=provider,
                 )
+            audit.appended_chunk_id = selected[0].chunk_id
             cited_chunks = [selected[0]]
             answer = f"{answer} [{selected[0].doc_id} · {selected[0].section}]"
 
@@ -464,6 +488,7 @@ class GroundedSynthesizer:
             refused=False,
             refusal_reason=None,
             citations=citations,
+            citation_audit=audit,
             tokens=tokens,
             estimated_cost_usd=cost_usd,
             llm_provider=provider,
