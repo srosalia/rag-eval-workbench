@@ -137,7 +137,7 @@ function renderQueryResponse(data) {
     refusalEl.textContent = `Refusal guard triggered: ${data.refusal_reason || "Support score below threshold."}`;
     refusalEl.classList.remove("hidden");
   } else {
-    badgeEl.textContent = data.grounded ? "Grounded Answer" : "Ungrounded";
+    badgeEl.textContent = data.grounded ? "Sources linked" : "No sources linked";
     badgeEl.className = data.grounded ? "status-badge badge-grounded" : "status-badge badge-refused";
     refusalEl.classList.add("hidden");
   }
@@ -151,6 +151,8 @@ function renderQueryResponse(data) {
         (cit) => `
           <button type="button" class="citation-pill" data-chunk-id="${escapeHtml(cit.chunk_id)}">
             [${escapeHtml(cit.doc_id)} · ${escapeHtml(cit.section)}]
+            ${data.citation_audit?.appended_chunk_id === cit.chunk_id ? "(auto-added)"
+              : data.citation_audit?.inferred_chunk_ids?.includes(cit.chunk_id) ? "(inferred)" : ""}
           </button>
         `
       )
@@ -201,7 +203,7 @@ function renderQueryResponse(data) {
             <span class="score-pill">Vector: <strong>${chunk.vector_score.toFixed(3)}</strong></span>
             <span class="score-pill">RRF: <strong>${chunk.rrf_score.toFixed(5)}</strong></span>
             <span class="score-pill">Rerank: <strong>${chunk.rerank_score.toFixed(3)}</strong></span>
-            <span class="score-pill">Support: <strong>${chunk.support_score.toFixed(3)}</strong></span>
+            <span class="score-pill">Retrieval support: <strong>${chunk.support_score.toFixed(3)}</strong></span>
           </div>
         </article>
       `
@@ -312,6 +314,7 @@ async function handleUpload(event) {
 
 function renderBenchmarkReport(report) {
   state.latestReport = report;
+  const percent = (rate) => rate == null ? "N/A" : (rate * 100).toFixed(1) + "%";
 
   const metaEl = document.getElementById("eval-meta");
   metaEl.innerHTML = `
@@ -332,7 +335,11 @@ function renderBenchmarkReport(report) {
           <td class="num"><strong>${(m.recall_at_3 * 100).toFixed(1)}%</strong></td>
           <td class="num"><strong>${m.mrr_at_3.toFixed(3)}</strong></td>
           <td class="num">${(m.citation_grounding_rate * 100).toFixed(1)}%</td>
-          <td class="num">${(m.unanswerable_refusal_rate * 100).toFixed(1)}%</td>
+          <td class="num">${percent(m.citation_metrics?.raw_presence)}</td>
+          <td class="num">${percent(m.citation_metrics?.raw_validity)}</td>
+          <td class="num">${percent(m.citation_metrics?.automatic_rate)}</td>
+          <td class="num">${percent(m.unanswerable_refusal_rate)}</td>
+          <td class="num">${percent(m.false_refusal_rate)}</td>
           <td class="num">${m.p50_latency_ms.toFixed(2)} ms</td>
           <td class="num">${m.p95_latency_ms.toFixed(2)} ms</td>
           <td class="num">$${m.projected_cost_100_claude_sonnet_usd.toFixed(4)}</td>

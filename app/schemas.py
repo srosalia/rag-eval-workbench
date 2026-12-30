@@ -7,6 +7,20 @@ from pydantic import BaseModel, Field
 RetrievalMethod = Literal["bm25", "vector", "hybrid", "hybrid_rerank"]
 
 
+class CitationAttempt(BaseModel):
+    """One bracketed reference in the original completion, including invalid ones."""
+
+    tag: str
+    status: Literal["valid", "unknown", "ambiguous", "malformed"]
+    chunk_id: str | None = None
+
+
+class CitationAudit(BaseModel):
+    attempts: list[CitationAttempt] = Field(default_factory=list)
+    inferred_chunk_ids: list[str] = Field(default_factory=list)
+    appended_chunk_id: str | None = None
+
+
 class Citation(BaseModel):
     """Verifiable source citation attached to a grounded answer."""
 
@@ -59,6 +73,7 @@ class RAGQueryResponse(BaseModel):
     grounded: bool
     refused: bool
     refusal_reason: str | None = None
+    citation_audit: CitationAudit | None = None
     citations: list[Citation] = Field(default_factory=list)
     evidence: list[EvidenceChunk] = Field(default_factory=list)
     retrieval_method: RetrievalMethod
@@ -99,6 +114,19 @@ class DocumentDeleteResponse(BaseModel):
     message: str
 
 
+class CitationMetrics(BaseModel):
+    answered: int
+    with_attempts: int
+    attempts: int
+    valid_attempts: int
+    with_append: int
+    with_inference: int
+    raw_presence: float | None
+    raw_validity: float | None
+    automatic_rate: float | None
+    claim_support: float | None = None
+
+
 class EvalMethodMetrics(BaseModel):
     """Aggregated offline benchmark metrics for one retrieval method."""
 
@@ -107,6 +135,7 @@ class EvalMethodMetrics(BaseModel):
     unanswerable_count: int
     recall_at_3: float = Field(ge=0.0, le=1.0)
     mrr_at_3: float = Field(ge=0.0, le=1.0)
+    citation_metrics: CitationMetrics | None = None
     citation_grounding_rate: float = Field(ge=0.0, le=1.0)
     unanswerable_refusal_rate: float = Field(ge=0.0, le=1.0)
     false_refusal_rate: float = Field(ge=0.0, le=1.0)
@@ -125,6 +154,7 @@ class EvalQuestionResult(BaseModel):
     expected_doc_id: str | None = None
     expected_section: str | None = None
     retrieved_sections: list[str] = Field(default_factory=list)
+    citation_audit: CitationAudit | None = None
     hit_at_3: bool | None = None
     reciprocal_rank: float | None = None
     grounded: bool
@@ -135,6 +165,7 @@ class EvalQuestionResult(BaseModel):
 class EvalReportResponse(BaseModel):
     """Full 4-method evaluation report exposed via API and JSON artifact."""
 
+    report_version: int = 1
     generated_at: str
     dataset_path: str
     total_questions: int

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RAG Eval Workbench — Hybrid Retrieval &amp; Citation Grounding</title>
+  <title>RAG Eval Workbench — Hybrid Retrieval &amp; Citation Checks</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -13,7 +13,7 @@
         <div class="brand-mark" aria-hidden="true">RE</div>
         <div>
           <h1>RAG Eval Workbench</h1>
-          <p class="subtitle">Compare sparse, dense, hybrid RRF, and reranked retrieval with strict citations and refusal checks.</p>
+          <p class="subtitle">Compare sparse, dense, hybrid RRF, and reranked retrieval with source references and refusal checks.</p>
         </div>
       </div>
       <div class="runtime-pills" id="runtime-pills" aria-live="polite">
@@ -53,7 +53,7 @@
           <div class="card">
             <div class="card-header">
               <h2>Ask the Compliance Corpus</h2>
-              <span class="helper-note">Answers cite verified sections or refuse when evidence is weak.</span>
+              <span class="helper-note">Source links may be inferred or added automatically. Check the evidence for each claim.</span>
             </div>
 
             <div class="preset-row" aria-label="Preset compliance questions">
@@ -112,15 +112,15 @@
 
           <div id="answer-card" class="card hidden" aria-live="polite">
             <div class="card-header">
-              <h2>Grounded Answer</h2>
-              <span id="answer-status-badge" class="status-badge">Grounded</span>
+              <h2>Answer</h2>
+              <span id="answer-status-badge" class="status-badge">Answer</span>
             </div>
 
             <p id="answer-text" class="answer-text"></p>
             <p id="refusal-reason" class="refusal-note hidden"></p>
 
             <div id="citations-block" class="citations-block hidden">
-              <div class="sub-label">Verified Citations (click to highlight evidence)</div>
+              <div class="sub-label">Source references (click to highlight evidence)</div>
               <div id="citation-badges" class="citation-badges"></div>
             </div>
 
@@ -202,7 +202,7 @@
         <div class="card-header benchmark-header">
           <div>
             <h2>22-Question Retrieval Benchmark</h2>
-            <p class="muted-copy">Measures 15 answerable compliance questions and 7 unanswerable trap questions across all four retrieval modes.</p>
+            <p class="muted-copy">15 answerable questions and 7 traps per method. Citation checks measure references only. Claim support is unmeasured.</p>
           </div>
           <button id="run-eval-btn" type="button" class="btn btn-primary">
             Run 22-Question Benchmark
@@ -218,8 +218,12 @@
                 <th>Method</th>
                 <th class="num">Recall@3</th>
                 <th class="num">MRR@3</th>
-                <th class="num">Grounding</th>
-                <th class="num">Refusal</th>
+                <th class="num">Legacy coverage</th>
+                <th class="num">Raw presence</th>
+                <th class="num">Raw validity</th>
+                <th class="num">Auto-added</th>
+                <th class="num">Trap refusal</th>
+                <th class="num">False refusal</th>
                 <th class="num">p50</th>
                 <th class="num">p95</th>
                 <th class="num">Claude / 100q</th>
@@ -228,7 +232,7 @@
             </thead>
             <tbody id="benchmark-tbody">
               <tr>
-                <td colspan="9" class="empty-cell">Click "Run 22-Question Benchmark" to measure all four retrieval methods.</td>
+                <td colspan="13" class="empty-cell">Click "Run 22-Question Benchmark" to measure all four retrieval methods.</td>
               </tr>
             </tbody>
           </table>
