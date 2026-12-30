@@ -54,7 +54,7 @@ These results come from running `PYTHONPATH=. python eval/run_rag_eval.py` on th
 
 ## Seeded Compliance Corpus (`data/corpus/`)
 
-Every answer cites `[doc_id · section]` tags from four policy documents:
+The benchmark corpus contains four policy documents. The requested citation format is `[doc_id · section]`.
 
 | Document ID | Title | Key Covered Rules |
 | :--- | :--- | :--- |
